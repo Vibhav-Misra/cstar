@@ -81,7 +81,7 @@ namespace Cstar
                                        "",  // 100
                                        "lock[T]", "unlock[T]", "",
                                        "ltincr[T-1]jmp",
-                                       "",
+                                       "blkend",
                                        "seqoff",
                                        "seqon",
                                        "incr[T]imm",
@@ -650,6 +650,26 @@ namespace Cstar
             act = act->NEXT;
         }
         while (act != nullptr && act != acphead);
+    }
+    void dumpCTAB()
+    {
+        // struct CTABREC
+        // {
+            // TYPES ELTYP;
+            // int ELREF, ELSIZE;
+        // };
+        int ix;
+        fprintf(STDOUT, "Channel and Pointer Table\n");
+        fprintf(STDOUT, "Indx ELTYP ELREF ELSIZE\n");
+        ix = 0;
+        while (ix <= C)
+        {
+            fprintf(STDOUT, "%4d %5s %5d %6d\n", ix,
+                    types[CTAB[ix].ELTYP],
+                    CTAB[ix].ELREF,
+                    CTAB[ix].ELSIZE);
+            ix += 1;
+        }
     }
 
 }

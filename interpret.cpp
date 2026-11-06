@@ -1605,16 +1605,22 @@ void showRealList(bool flg)
                 il->STARTMEM[I] = STARTLOC;
             }
         }
+        // fprintf(STDOUT, "alloc %4d len %4d\n", rtn, LENGTH);
+        // unreleased(il);
         return rtn;
     }
     void RELEASE(InterpLocal *il, int BASE, int LENGTH)
     {
         STYPE *smp;
+        // fprintf(STDOUT, "free  %4d len %4d\n", BASE, LENGTH);
         smp = il->STARTMEM;
         for (int I = BASE; I < BASE + LENGTH; I++)
         {
             if (abs(smp[I]) != BASE)
+            {
                 fprintf(STDOUT, "STARTMEM inconsistency at %d length %d val %d\n", BASE, LENGTH, smp[I]);
+                break;
+            }
         }
         for (int I = BASE; I < BASE + LENGTH; I++)
         {
@@ -1670,15 +1676,16 @@ void showRealList(bool flg)
                 free(REF);
             }
         }
+        // unreleased(il);
     }
     static void unreleased(InterpLocal *il)
     {
         BLKPNT seq;
-        fprintf(STDOUT, "rel_fail %d, rel_alloc %d, rel_free %d\n", rel_fail, rel_alloc, rel_free);
+        fprintf(STDOUT, "rel_fail %d, fbk_alloc %d, fbk_free %d\n", rel_fail, rel_alloc, rel_free);
         seq = il->STHEAD;
         while (seq != nullptr)
         {
-            fprintf(STDOUT, "unreleased %d len %d\n", seq->START, seq->SIZE);
+            fprintf(STDOUT, "fblk %d len %d\n", seq->START, seq->SIZE);
             seq = seq->NEXT;
         }
     }
@@ -2227,6 +2234,7 @@ void showRealList(bool flg)
                 if (iact != nullptr)
                     delete iact;
                 fprintf(stdout, "TERMINATE C* SYSTEM\n");
+                // unreleased(il);
                 break;
             case VIEW:
                 if (!SRCOPEN) {

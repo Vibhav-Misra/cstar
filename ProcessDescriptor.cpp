@@ -10,19 +10,22 @@ namespace Cstar
         int H1, J;
         PID = proc;
         memcpy(DISPLAY, parent->DISPLAY, sizeof(DISPLAY));
-        T = FINDFRAME(il, WORKSIZE) - 1;
+        T = FINDFRAME(il, WORKSIZE);
         if (T > 0) {
-            STACKSIZE = T + WORKSIZE;
-            BASE = ++T;
-            B = parent->B;
+            for (J = T; J < T + BASESIZE; J += 1) {
+                il->S[J] = 0;
+            }
+            il->S[T + 6] = WORKSIZE;;
+            STACKSIZE = T + WORKSIZE - 1;
+            BASE = T;
             // for (J = T; J < T + il->STKMAIN; J += 1) {
             //     il->S[J] = 0;
             //     il->SLOCATION[J] = processor;
             //     il->RS[J] = 0.0;
             // }
-            // for (J = H1; J < H1 + BASESIZE; J += 1) {
-            //     il->STARTMEM[J] = -il->STARTMEM[J];
-            // }
+            for (J = H1; J < H1 + BASESIZE; J += 1) {
+                il->STARTMEM[J] = -il->STARTMEM[J];
+            }
         }
         TIME = parent->TIME;
         FORLEVEL = parent->FORLEVEL;

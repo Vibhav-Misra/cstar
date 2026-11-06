@@ -42,6 +42,17 @@ namespace Cstar
         int word6;
         int word7;
     };
+    struct CallRecPrefix
+    {
+        int unused;
+        int rtnaddr;
+        int word2;
+        int rtnstkfrm;
+        int funtabloc;
+        int refcount;
+        int stkfrmlen;
+        int rtnstktop;
+    };
     extern ALFA PROGNAME;
     extern const char *opcodes[115];
     extern void snapPDES(InterpLocal *, PROCPNT);
@@ -626,6 +637,7 @@ namespace Cstar
         // returns stack location of acquired call frame
         // 0 return is no allocation for internal function, negative return is FINDFRAME failure
         int H1, H2 = 0, I;
+        CallRecPrefix *cr;
         TABREC *tbp = &TAB[funcLoc];
         if (tbp->ADR == 0)
         {
@@ -637,18 +649,50 @@ namespace Cstar
             H2 = FINDFRAME(il, H1);
             if (H2 >= 0)
             {
+                cr = reinterpret_cast<CallRecPrefix *>(&il->S[H2]);
+                cr->unused = 0;
+                cr->rtnaddr = 0;
+                cr->word2 = 0;
                 il->S[H2 + 7] = proc->T;        // requestor stack top restored on return from call
                 proc->T = H2 - 1;               // one stack word below new frame
                 proc->STACKSIZE = H1 + H2 - 1;  // last word location in new frame
                 proc->T += BASESIZE;            // last word location in standard prefix
-                il->S[proc->T - 4] = H1 - 1;    // frame size minus one
+                // il->S[proc->T - 4] = H1 - 1;    // frame size minus one - remove ncfb
+                il->S[proc->T - 4] = proc->B;   // added ncfb
                 il->S[proc->T - 3] = funcLoc;   // TAB location of function to be called
                 for (I = H2; I < H2 + BASESIZE; I += 1) {
                     il->STARTMEM[I] = -il->STARTMEM[I];
                 }
+                proc->B = H2;  // added ncfb
+                il->S[H2 + 5] = 1;  // added ncfb
+                il->S[H2 + 6] = H1;  // added ncfb
             }
         }
         return H2;
+    }
+    static void prefixDump(InterpLocal *il, int op, int base, PRD *proc)
+    {
+        int ix;
+        static bool flg = true;
+        return;
+        if (flg)
+        {
+            fprintf(STDOUT, "                                           UN RADR   UN RFRM TLOC RFCT FLEN RTOP\n");
+            flg = false;
+        }
+        fprintf(STDOUT, "pid %2d pc %4d op %3d pfx %4d top %4d:", proc->PID, proc->PC, op, base, proc->T);
+        for (ix = base; ix < base + BASESIZE; ix += 1)
+        {
+            fprintf(STDOUT, " %4d", il->S[ix]);
+        }
+        fprintf(STDOUT, " B:%4d BASE:%4d END:%4d dsp:", proc->B, proc->BASE, proc->STACKSIZE);
+        ix = 1;
+        while (proc->DISPLAY[ix] != -1)
+        {
+            fprintf(STDOUT, " %4d", proc->DISPLAY[ix]);
+            ix += 1;
+        }
+        fprintf(STDOUT, "\n");
     }
     void EXECUTE(InterpLocal *il)
     {
@@ -673,6 +717,7 @@ namespace Cstar
         ExLocal el = {0, 0, 0, 0, 0, 0, 0, 0,
                       0.0, {0, 0, 0}, false, nullptr,
                       0.0, {0}};
+        CallRecPrefix *cr;
         //memset(&el, 0, sizeof(ExLocal));
         //el.il = il;
         el.log10 = log(10);
@@ -1138,10 +1183,11 @@ namespace Cstar
                     case 16:   // cuda Init
                     {
                         BTABREC *btb;
+                        CallRecPrefix *cr;
                         int *ip;
                         int p1, p2, p3, p4;
-                        int bix, biy, tix, tiy, bx;
-                        div_t thr;
+                        int bix, biy, tix, tiy;
+                        int psv;
                         if (il->NEXTID + HIGHESTPROCESSOR >= PIDMAX)
                         {
                             il->PS = InterpLocal::PS::PROCCHK;
@@ -1176,6 +1222,8 @@ namespace Cstar
                         // il->S[T + 8] = 0;  // ThreadIdx.y
                         // el.K = CURPR->T + 7;  // ThreadIdx.x location
                         il->stackInit(&il->S[CURPR->T + 1], p1, p2, 0, 0, p3, p4, 0, 0);
+                        prefixDump(il, el.IR.F, CURPR->B, CURPR);
+                        psv = CURPR->PID;
                         tix = tiy = bix = biy = 0;
                         for (el.I = 1; el.I < el.H2; el.I += 1)
                         {
@@ -1184,13 +1232,22 @@ namespace Cstar
                             //proc->ALTPROC = proc->PROCESSOR;
                             //proc->PROCESSOR = CURPR->PROCESSOR;
                             il->enqActiveProc(new ACTIVEPROCESS(proc));
+                            CURPR->PID = proc->PID;
                             el.H3 = allocCallFrame(il, proc, el.IR.Y);
+                            il->S[el.H3+3] = proc->BASE;  // added ncfb
+                            CURPR->PID = psv;
                             if (el.H3 < 0)
                             {
                                 il->PS = InterpLocal::PS::STORCHK;
                                 goto L16;
                             }
-                            memcpy(&il->S[el.H3 + BASESIZE], &il->S[CURPR->T + BASESIZE - btb->PSIZE + 1],
+                            for (el.K = el.H3; el.K < el.H3 + el.IR.Y; ++el.K) {
+                                // il->S[el.K] = 0;
+                                il->SLOCATION[el.K] = proc->PID;
+                                il->RS[el.K] = 0.0;
+                            }
+                            //memcpy(&il->S[el.H3 + BASESIZE], &il->S[CURPR->T + BASESIZE - btb->PSIZE + 1],
+                            memcpy(&il->S[el.H3 + BASESIZE], &il->S[el.J],
                                 sizeof(STYPE) * (btb->VSIZE - BASESIZE));
                             proc->T = el.H3 + btb->PSIZE - 1;
                             if (++tix >= p3)
@@ -1210,17 +1267,20 @@ namespace Cstar
                             il->S[proc->T + 8] = tiy;  // threadIdx.y
                             il->S[proc->T + 3] = bix;  // blockIdx.x
                             il->S[proc->T + 4] = biy;  // blockIdx.y
-                            proc->PC = CURPR->PC + 1;  // started processes skip the following jump instruction
                             proc->PRIORITY = PRD::PRIORITY::HIGH;
                             proc->GROUPREP = true;  // forces wakepar to behave as if a forall group was started
+                            proc->PC = CURPR->PC + 1;  // started processes skip the following jump instruction
                             if (CURPR->NUMCHILDREN == 0)
                                 CURPR->MAXCHILDTIME = CURPR->TIME;
                             CURPR->NUMCHILDREN += 1;
-                            ip = &proc->DISPLAY[1];
-                            while (*ip != -1) {
-                                il->S[*ip + 5] += 1;
-                                ++ip;
-                            }
+                            proc->DISPLAY[1] = proc->BASE;
+                            // ip = &proc->DISPLAY[2];
+                            // while (*ip != -1) {
+                            //     il->S[*ip + 5] += 1;
+                            //     ++ip;
+                            // }
+                            prefixDump(il, el.IR.F, proc->BASE, proc);
+                            prefixDump(il, el.IR.F, el.H3, proc);
                         }
                       L16:
                         break;
@@ -1246,10 +1306,11 @@ namespace Cstar
                             }
                         }
                         */
-                        if (allocCallFrame(il, CURPR, el.IR.Y) < 0)
+                        if ((el.H1 = allocCallFrame(il, CURPR, el.IR.Y)) < 0)
                         {
                             il->PS = InterpLocal::PS::STORCHK;
                         }
+                        prefixDump(il, el.IR.F, el.H1, CURPR);
                         break;
                     }
                     case 17:  // cudacall
@@ -1257,19 +1318,23 @@ namespace Cstar
                         if (TAB[el.IR.X].ADR < 0) {
                             EXECLIB(il, &el, CURPR, -TAB[el.IR.X].ADR);
                         } else {
-                            el.H1 = CURPR->T - el.IR.Y;  // base of frame acquired by 18
-                            el.H2 = il->S[el.H1 + 4];    // function TAB index
+                            // el.H1 = CURPR->T - el.IR.Y;  // base of frame acquired by 18 - remove ncfb
+                            el.H1 = CURPR->B;  // add ncfb
+                            cr = reinterpret_cast<CallRecPrefix *>(&il->S[el.H1]);
+                            // el.H2 = il->S[el.H1 + 4];    // function TAB index
+                            el.H2 = cr->funtabloc;
                             el.H3 = TAB[el.H2].LEV;      // TAB[stk + 4].LEV
                             CURPR->DISPLAY[el.H3 + 1] = el.H1;  // DISPLAY[H3 + 1]
                             for (el.I = el.H3 + 2; el.I <= LMAX; el.I++) { // clear DISPLAY to top w/-1
                                 CURPR->DISPLAY[el.I] = -1;
                             }
-                            il->S[el.H1 + 6] = il->S[el.H1 + 3] + 1;  //
-                            el.H4 = il->S[el.H1 + 3] + el.H1;
+                            // il->S[el.H1 + 6] = il->S[el.H1 + 3] + 1;  // remove NCFB
+                            // el.H4 = il->S[el.H1 + 3] + el.H1;  //remov e ncfb
+                            el.H4 = il->S[el.H1 + 6] + el.H1 - 1;  // add ncfb
                             il->S[el.H1 + 1] = CURPR->PC;  // return addr
                             il->S[el.H1 + 2] = CURPR->DISPLAY[el.H3];
-                            il->S[el.H1 + 3] = CURPR->B;
-                            il->S[el.H1 + 5] = 1;
+                            // il->S[el.H1 + 3] = CURPR->B;  remove ncfb
+                            // il->S[el.H1 + 5] = 1;  // remove ncfb
                             // if (debug & DBGRELEASE)
                             // {
                             //     fprintf(STDOUT, "ini op %d pid %d ct=%d\n", el.IR.F, CURPR->PID, il->S[el.H1 + 5]);
@@ -1285,10 +1350,11 @@ namespace Cstar
                             for (el.H3 = el.H1; el.H3 <= el.H4; el.H3++) {
                                 il->SLOCATION[el.H3] = CURPR->PROCESSOR;
                             }
-                            CURPR->B = el.H1;
+                            // CURPR->B = el.H1;  // remove bcfb
                             CURPR->T = el.H4 - WORKSIZE;
                             CURPR->PC = TAB[el.H2].ADR;  // jump to block address
                             TIMEINC(il, 3, "cs19");
+                            prefixDump(il, el.IR.F, el.H1, CURPR);
                         }
                         break;
                     }
@@ -1693,64 +1759,79 @@ namespace Cstar
                         }
                         break;
                     }
-                    case 32: {
-                        if (il->S[CURPR->B+5] == 1) {
-                            // if (debug & DBGRELEASE)
-                            // {
-                            //     fprintf(STDOUT, "rel op %d pid %d fm=%d ln=%d\n", el.IR.F, CURPR->PID, CURPR->B, il->S[CURPR->B + 6]);
-                            // }
-                            RELEASE(il, CURPR->B, il->S[CURPR->B+6]);
-                        } else {
-                            il->S[CURPR->B+5] -= 1;
-                            // if (debug & DBGRELEASE)
-                            // {
-                            //     fprintf(STDOUT, "dec op %d pid %d ct=%d\n", el.IR.F, CURPR->PID, il->S[CURPR->B + 5]);
-                            // }
-                        }
-                        el.H1 = TAB[il->S[CURPR->B+4]].LEV;
+                    // case 32: {
+                    //     el.H3 = CURPR->B;
+                    //     el.H4 = il->S[el.H3+3];
+                    //     el.H1 = TAB[il->S[el.H3+4]].LEV;
+                    //     CURPR->DISPLAY[el.H1+1] = -1;
+                    //     CURPR->PC = il->S[el.H3+1];
+                    //     CURPR->T = il->S[el.H3+7];
+                    //     if (il->S[el.H3+5] == 1) {
+                    //         // if (debug & DBGRELEASE)
+                    //         // {
+                    //         //     fprintf(STDOUT, "rel op %d pid %d fm=%d ln=%d\n", el.IR.F, CURPR->PID, CURPR->B, il->S[CURPR->B + 6]);
+                    //         // }
+                    //         RELEASE(il, el.H3, il->S[el.H3+6]);
+                    //     } else {
+                    //         il->S[el.H3+5] -= 1;
+                    //         // if (debug & DBGRELEASE)
+                    //         // {
+                    //         //     fprintf(STDOUT, "dec op %d pid %d ct=%d\n", el.IR.F, CURPR->PID, il->S[CURPR->B + 5]);
+                    //         // }
+                    //     }
+                    //     CURPR->B = el.H4;;
+                    //     if ((CURPR->T >= CURPR->B-1) && (CURPR->T < CURPR->B + il->S[CURPR->B+6])) {
+                    //         CURPR->STACKSIZE = CURPR->B + il->S[CURPR->B+6] - 1;
+                    //     } else {
+                    //         CURPR->STACKSIZE = CURPR->BASE + WORKSIZE - 1;
+                    //     }
+                    //     break;
+                    // }
+                    case 32:  // returnv
+                    case 33:  // return val
+                    {
+                        // release call record
+                        prefixDump(il, el.IR.F, CURPR->B, CURPR);
+                        el.H3 = CURPR->B;  // current stack frame base
+                        el.H4 = il->S[el.H3+3];  // previous stack frame
+                        el.H1 = TAB[il->S[el.H3+4]].LEV;
                         CURPR->DISPLAY[el.H1+1] = -1;
-                        CURPR->PC = il->S[CURPR->B+1];
-                        CURPR->T = il->S[CURPR->B+7];
-                        CURPR->B = il->S[CURPR->B+3];
-                        if ((CURPR->T >= CURPR->B-1) && (CURPR->T < CURPR->B + il->S[CURPR->B+6])) {
-                            CURPR->STACKSIZE = CURPR->B + il->S[CURPR->B+6] - 1;
-                        } else {
-                            CURPR->STACKSIZE = CURPR->BASE + WORKSIZE - 1;
+                        CURPR->PC = il->S[el.H3+1]; // return address
+                        if (el.IR.F == 32)
+                        {
+                            CURPR->T = il->S[el.H3+7];  // new stack top
                         }
-                        break;
-                    }
-                    case 33: { // release block resources ?
-                        el.H1 = TAB[il->S[CURPR->B+4]].LEV;
-                        el.H2 = CURPR->T;
-                        CURPR->DISPLAY[el.H1+1] = -1;
-                        if (il->S[CURPR->B+5] == 1)
+                        else
+                        {
+                            el.H2 = CURPR->T;  // return value stack loc
+                            CURPR->T = il->S[el.H3+7] + 1;  // new stack points to return
+                            il->S[CURPR->T] = il->S[el.H2]; // push return on caller stack
+                            if (il->S[CURPR->T] == RTAG)    // if a float, set in float stack
+                                il->RS[CURPR->T] = il->RS[el.H2];
+                        }
+                        if (il->S[el.H3+5] == 1)  // stack alloc reference count check
                         {
                             // if (debug & DBGRELEASE)
                             // {
                             //     // fprintf(STDOUT, "release base %d, length %d\n", CURPR->B, il->S[CURPR->B+6]);
                             //     fprintf(STDOUT, "rel op %d pid %d fm=%d ln=%d\n", el.IR.F, CURPR->PID, CURPR->B, il->S[CURPR->B + 6]);
                             // }
-                            RELEASE(il, CURPR->B, il->S[CURPR->B+6]);
+                            RELEASE(il, el.H3, il->S[el.H3+6]);
                         } else {
                             //fprintf(STDOUT, "release adjacent %d\n", il->S[CURPR->B+6]);
-                            il->S[CURPR->B+5] = il->S[CURPR->B+5] - 1;
+                            il->S[el.H3+5] -= 1;
                             // if (debug & DBGRELEASE)
                             // {
                             //     fprintf(STDOUT, "dec op %d pid %d ct=%d\n", el.IR.F, CURPR->PID, il->S[CURPR->B + 5]);
                             // }
                         }
-                        CURPR->T = il->S[CURPR->B+7] + 1;
-                        il->S[CURPR->T] = il->S[el.H2];
-                        if (il->S[CURPR->T] == RTAG) {
-                            il->RS[CURPR->T] = il->RS[el.H2];
-                        }
-                        CURPR->PC = il->S[CURPR->B+1];
-                        CURPR->B = il->S[CURPR->B+3];
+                        CURPR->B = el.H4;  // caller stack base
                         if ((CURPR->T >= CURPR->B-1) && (CURPR->T < CURPR->B + il->S[CURPR->B+6])) {
                             CURPR->STACKSIZE = CURPR->B + il->S[CURPR->B+6] - 1;
                         } else {
                             CURPR->STACKSIZE = CURPR->BASE + WORKSIZE - 1;
                         }
+                        prefixDump(il, el.IR.F, CURPR->B, CURPR);
                         break;
                     }
                     case 34: {  // get variable stack location and replace top with value
@@ -2422,6 +2503,7 @@ namespace Cstar
                             CURPR->PC = CURPR->PC - 1;
                         }
                         else {
+                            prefixDump(il, el.IR.F, CURPR->B, CURPR);
                             for (int i = LMAX; i > 0; i--) {
                                 el.J = CURPR->DISPLAY[i];
                                 if (el.J != -1) {
@@ -2957,23 +3039,29 @@ namespace Cstar
                         break;
                     }
                     case 105: {
-                        if (il->S[CURPR->B + 5] == 1) {
+                        el.H3 = CURPR->B;
+                        el.H4 = il->S[el.H3+3];
+                        el.H1 = TAB[il->S[el.H3 + 4]].LEV;
+                        CURPR->DISPLAY[el.H1 + 1] = -1;
+                        CURPR->T = il->S[el.H3 + 7];
+                        if (il->S[el.H3 + 5] == 1) {
                             if (debug & DBGRELEASE)
                             {
                                 fprintf(STDOUT, "rel op %d pid %d fm=%d ln=%d\n", el.IR.F, CURPR->PID, CURPR->B, il->S[CURPR->B + 6]);
                             }
                             RELEASE(il, CURPR->B, il->S[CURPR->B + 6]);
                         } else {
-                            il->S[CURPR->B + 5] = il->S[CURPR->B + 5] - 1;
+                            il->S[el.H3 + 5] -= 1;
                             if (debug & DBGRELEASE)
                             {
                                 fprintf(STDOUT, "dec op %d pid %d ct %d\n", el.IR.F, CURPR->PID, il->S[CURPR->B + 5]);
                             }
                         }
-                        el.H1 = TAB[il->S[CURPR->B + 4]].LEV;
-                        CURPR->DISPLAY[el.H1 + 1] = -1;
-                        CURPR->T = il->S[CURPR->B + 7];
-                        CURPR->B = il->S[CURPR->B + 3];
+                        // void condRelease(CallRecPrefix *cr, int bas, int op, int pid)
+                        // {
+                        //
+                        // }
+                        CURPR->B = el.H4;
                         if (CURPR->T >= CURPR->BASE - 1 && CURPR->T <CURPR-> BASE + WORKSIZE) {
                             CURPR->STACKSIZE = CURPR->BASE + WORKSIZE - 1;
                         } else {
