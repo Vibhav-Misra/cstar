@@ -1,0 +1,298 @@
+\documentclass[12pt,oneside]{report}   	                 % use "amsart" instead of "article" for AMSLaTeX format
+%\documentclass[12pt,oneside,draft]{book}
+\usepackage[utf8]{inputenc}                       % UTF-8 input encoding
+\usepackage{geometry}                		% See geometry.pdf to learn the layout options. There are lots.
+\geometry{letterpaper}                   		% ... or a4paper or a5paper or ... 
+%\geometry{landscape}                		% Activate for rotated page geometry
+%\usepackage[parfill]{parskip}    		% Activate to begin paragraphs with an empty line rather than an indent
+\usepackage{graphicx}				% Use pdf, png, jpg, or eps with pdflatex; use eps in DVI mode
+\usepackage{amsmath}
+%\usepackage{etoc}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{framed}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage[framemethod=TikZ]{mdframed}
+\usetikzlibrary{decorations.pathreplacing,decorations.pathmorphing}
+
+\usepackage{fancyhdr}
+\usepackage[normalem]{ulem}     % underscore with \uline
+
+\newcounter{Exercises}[section]
+\newcommand{\keyw}[1]{\texttt{\textbf{#1}}}
+\newcommand{\exercise}[0]{%
+\refstepcounter{Exercises}%
+\hangindent=1cm \vspace{.5cm} \noindent \textbf{Exercise \arabic{chapter}.\arabic{Exercises}:} }
+\newcommand{\exercisend}[0]{\tikz \draw (0,0) -- (10,0);}
+\newcommand{\pmat}[1]{\begin{pmatrix}#1\end{pmatrix}}
+
+%\lstset{captionpos=b,breakatwhitespace=true,keepspaces=true,escapeinside={(*}{*)},basicstyle=\ttfamily\footnotesize}
+\lstset{captionpos=b,breakatwhitespace=true,keepspaces=true,escapeinside={(*}{*)},basicstyle=\ttfamily\small}
+
+\definecolor{codebackground}{rgb}{0.95,0.95,0.92}
+
+\begin{document}
+\fontsize{14pt}{16pt}\selectfont
+
+\everymath{\displaystyle}
+%\thispagestyle{empty}
+\begin{titlepage}
+%\centering
+\begin{center}
+{\LARGE 13\par}
+\vspace{.5 in}
+{\LARGE GPU Programming Using CUDA\par}
+\vspace{1 in}
+%{\Large Adventures With a Quantum Computer\par}
+%\vspace{1 in}
+{\large Daniel Evans, Ph.D.\par}
+\vfill
+
+A supplement to \uline{The Art of Parallel Programming}, by Dr. Bruce P. Lester, 1stWorld Publishing, Fairfield, Iowa 52556, Library of Congress Control Number: 2006902678, Hardcover ISBN: 1595408398, Second Printing, 2013.\\ (C) Copyright 2006, 2013 Bruce P. Lester
+
+\vspace{.5 in}
+%{\large \today\par}
+{\large Document Version 0.3.1}\\
+Copyright (c) 2026 Daniel Evans
+\end{center}
+\end{titlepage}
+%\newpage
+%\thispagestyle{plain}
+%\pagenumbering{roman}
+
+\setcounter{chapter}{12}
+\setcounter{page}{1}
+\pagenumbering{roman}
+
+\tableofcontents
+\newpage
+\pagestyle{fancy}
+\fancyhead{} % clear all fields
+%\fancyfoot{}
+\fancyhead[L]{\footnotesize \leftmark}
+\fancyfoot[R]{\footnotesize \nouppercase{\rightmark}}
+\fancyfoot[C]{\thepage}
+\fancyfoot[L]{\footnotesize Copyright (c) 2026 Daniel Evans}
+
+\setcounter{page}{1}
+\pagenumbering{arabic}
+
+\chapter{GPU Programming Using CUDA}
+%\newpage
+%\mainmatter
+
+\input{cuda_chap13_1.tex}
+\input{cuda_chap13_2.tex}
+
+\newpage
+\section{ Exercises}
+
+\exercise{}\textbf{Multi-dimensional Arrays}
+\newline
+
+If we represent the linear layout of memory by a single list of 60 integers, the list could be a 1D array named \keyw{a1d} of shape (60,), a 2D array named \keyw{a2d} of shape (5,12), a 3D array named \keyw{a3d} of shape (3,4,5), or a 4D array named \keyw{a4d} of shape (2,3,2,5). If the value 1 is located at \keyw{a1d[24]}, then it is also located at \keyw{a2d[2][0]}, \keyw{a3d[1][0][4]}, and \keyw{a4d[0][2][0][4]}.
+\newline
+
+Memory layout:\\
+\{36, 13, 10, 51, 14, 18, 32, 37, 22, 5,\\
+  34, 38, 39, 42, 29, 50, 23, 44, 31, 27,\\
+  55, 16, 60, 28, 1, 45, 35, 2, 3, 25,\\
+  26, 46, 30, 24, 4, 43, 56, 57, 6, 47,\\
+  33, 21, 12, 40, 53, 8, 41, 7, 48, 9,\\
+  58, 49, 17, 52, 11, 54, 59, 15, 19, 20\}
+\newline
+
+The table below contains four lists of 10 subscripts for each of the four memory layouts given above.
+\newline
+
+\begin{tabular}{cccc}
+\multicolumn{4}{c}{Subscripts}\\
+1D&2D&3D&4D\\
+\{ 9\}& \{2,0\}& \{2, 3, 2\}& \{0, 1, 1, 3\}\\
+\{ 2\}& \{2,3\}& \{0, 0, 1\}& \{0, 1, 0, 0\}\\
+\{57\}& \{2,4\}& \{2, 4, 1\}& \{0, 0, 1, 2\}\\
+\{59\}& \{2,10\}& \{2, 3, 0\}& \{1, 1, 0, 3\}\\
+\{29\}& \{0,9\}& \{2, 4, 2\}& \{1, 0, 1, 0\}\\
+\{32\}& \{3,2\}& \{2, 0, 1\}& \{1, 0, 0, 1\}\\
+\{26\}& \{3,11\}& \{0, 4, 0\}& \{1, 2, 0, 1\}\\
+\{43\}& \{3,9\}& \{1, 2, 1\}& \{1, 2, 0, 3\}\\
+\{25\}& \{4,1\}& \{0, 4, 3\}& \{0, 2, 0, 0\}\\
+\{15\}& \{0,2\}& \{0, 3, 2\}& \{1, 2, 0, 0\}\\
+\end{tabular}
+\newline
+
+Write four functions to perform one-, two-, three-, and four-dimensional address calculations.  Pass each function the appropriate list of subscripts and any additional information needed. Use the subscripts to access an array element using address calculations, and display the 10 elements from each set of 10 subscripts in a single line.  Each of the four lines should display a different, but clear, pattern.
+
+\exercisend
+
+\exercise{}\textbf{CUDA Kernel Local Variables}
+\newline
+
+To verify the values of the kernel built-in local variables, write a kernel named \keyw{t1} with a single output statement:
+\begin{lstlisting}
+    cout << "threadIdx.x" << threadIdx.x << "  " <<
+            "threadIdx.y" << threadIdx.y << "  " <<
+            "blockIdx.x" << blockIdx.x << "  " <<
+            "blockIdx.y" << blockIdx.y << endl;
+\end{lstlisting}
+
+Use a GPU architecture of 4 block in a grid in 1 row, and 4 threads in each block in 1 row.  Invoke the kernel twice in the program, first with 8 threads and then with 16 threads. The output should look like:
+\begin{lstlisting}
+1st invocation
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   2  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   3  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   2  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   3  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+2nd invocation
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   2  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   3  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   2  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   3  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   2  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   2  blockIdx.y   0
+threadIdx.x   2  threadIdx.y   0  blockIdx.x   2  blockIdx.y   0
+threadIdx.x   3  threadIdx.y   0  blockIdx.x   2  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   3  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   3  blockIdx.y   0
+threadIdx.x   2  threadIdx.y   0  blockIdx.x   3  blockIdx.y   0
+threadIdx.x   3  threadIdx.y   0  blockIdx.x   3  blockIdx.y   0
+
+
+SEQUENTIAL EXECUTION TIME: 1040
+PARALLEL EXECUTION TIME: 393
+SPEEDUP:    2.65
+NUMBER OF PROCESSORS USED: 16
+NUMBER OF PROCESSES CREATED: 23
+TERMINATE C* SYSTEM
+\end{lstlisting}
+
+Modify the GPU architecture to have 2 rows of blocks and 2 rows of threads, with the same totals of blocks and threads.  Run the program again. The output should look like:
+
+\begin{lstlisting}
+1st invocation
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   1  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   1  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   1  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   1  blockIdx.x   1  blockIdx.y   0
+2nd invocation
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   1  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   1  blockIdx.x   0  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   1  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   1  threadIdx.y   1  blockIdx.x   1  blockIdx.y   0
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   0  blockIdx.y   1
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   0  blockIdx.y   1
+threadIdx.x   0  threadIdx.y   1  blockIdx.x   0  blockIdx.y   1
+threadIdx.x   1  threadIdx.y   1  blockIdx.x   0  blockIdx.y   1
+threadIdx.x   0  threadIdx.y   0  blockIdx.x   1  blockIdx.y   1
+threadIdx.x   1  threadIdx.y   0  blockIdx.x   1  blockIdx.y   1
+threadIdx.x   0  threadIdx.y   1  blockIdx.x   1  blockIdx.y   1
+threadIdx.x   1  threadIdx.y   1  blockIdx.x   1  blockIdx.y   1
+
+
+SEQUENTIAL EXECUTION TIME: 1040
+PARALLEL EXECUTION TIME: 393
+SPEEDUP:    2.65
+NUMBER OF PROCESSORS USED: 16
+NUMBER OF PROCESSES CREATED: 23
+TERMINATE C* SYSTEM
+\end{lstlisting}
+
+Your execution times may differ.  Make sure you understand and can explain the difference in the output of the two invocations of each of the two runs.
+\newline
+
+Consider that process 0 is the \keyw{main()} process, and that process 0 acts as one of the kernel threads (processes) on every kernel invocation.  Does this explain the NUMBER OF PROCESSES CREATED? 
+
+\exercisend
+
+\exercise{}\textbf{Generalized Maxpool}
+\newline
+
+Add a stride parameter to the Maxpool kernel of section \ref{sec:maxpool}, so that the movement of the maxpool window over the two-dimensinal input is independent of the square maxpool window dimensions.
+
+\exercisend
+
+\exercise{}\textbf{Matrix Transpose}
+\newline
+
+Use the ideas in section \ref{sec:gmm} to build a matrix transpose CUDA kernel.  Test the code by first doing a transpose of a matrix that is not square, then transposing the transpose to restore the original.  Compare in code the doubly-transposed original to the original itself to prove correctness.
+
+\exercisend
+
+\exercise{}\textbf{2D Convolution}
+\newline
+
+Increase the dimension of the convolution in section \ref{sec:1dconv} to two dimensions.  Move a $2\times 2$ convolution filter across a 2D-array and compute the dot product of the filter elements, $(\tfrac{1}{4},\tfrac{1}{4},\tfrac{1}{4},\tfrac{1}{4})$, with the array elements within the window.  Use a stride to make the movement of the convolution filter independent of the filter size.
+
+\exercisend
+
+\exercise{}\textbf{Difference Equations}
+\newline
+
+Differences are the discrete version of differentials, and are found in many approximation algorithms. If $x$ is an $n$ element sequence, the first difference of $x$ is the sequence $\Delta x_i=x_{i+1}-x_i$ for $i=1\dots n$.  The second difference of  $x$ is the sequence $\Delta^2 x_i=\Delta x_{i+1}-\Delta x_i$ for $i=1\dots n-1$.  Subsequent differences are calculated in the same way.
+\newline
+
+Code a CUDA kernel to calculate differences in parallel. The input will be a sequence, and the output will be a sequence of differences with one fewer elements.  Invoke the kernel four times to calculate the fourth differences of the following sequence.  If the result is correct, the differences will all be the same except for one value which will be one off.
+
+\noindent\begin{tabular}{rrrrrrrrr}
+7&13&24&44&80&142&243&399&630\\
+959&1412&2018&2809&3820&5089&6657&8568&10869\\
+13610&16844&20627&25018&30079&&&&%&35875&42474&49947&58368
+\end{tabular}
+\newline
+
+\exercisend
+
+\exercise{}\textbf{SoftMax}
+\newline
+
+Softmax (also called Softmax activation) is a mathematical operation that normalizes an input vector $\bar{z}$ to a probability distribution that sums to 1.  It is used in deep learning and neural networks.  Mathematically, it is:\\
+
+$\text{softmax}(z_i)=\frac{e^{z_i}}{\sum_i e^{z_i}}$\\
+
+Element $z_i$ of $\bar{z}$ becomes an exponent of the number $e$, which eliminates negative numbers and gives more weight to larger number.  When this has been done for each $z_i$, The sum of all the exponential results divides each result making the sum of the fractional results equal to 1.  For example $\frac{a}{a+b+c}+\frac{b}{a+b+c}+\frac{c}{a+b+c}=1$.\\
+
+Code both a sequential and a CUDA kernel version of softmax. Use the Hermitian matrix in section \ref{sec:gmm} and compute a softmax vector for each on the rows of the matrix.  Only one thread will be needed for each of the rows of the matrix. Use a sequential loop to verify that each row of the matrix returned from the softmax kernel adds to 1.0.
+
+\exercisend
+
+\appendix
+\chapter{C* Enhancements in Release 2.3 in Addition to CUDA}
+\begin{description}
+\item[memcpy()]{The \texttt{stdlib.h} utility for copying blocks of memory.}
+\item[ARCHITECTURE]{The ARCHITECTURE statement may now occur anywhere in the source code before the first function prototype declaration or function definition.  In particular, \keyw{\#define} statements are valid before ARCHITECTURE.}
+\item[``Library'' includes]{C* source code can be included with an \keyw{\#include} statement, allowing previously written code to be included in a program without copying and pasting it.}
+\end{description}
+
+%\chapter{Bibliography}
+%\getcurrentrefname % Optional: ensures correct page numbering if the bib spans pages
+\clearpage % Forces LaTeX to calculate the correct page number for the TOC entry
+\addcontentsline{toc}{section}{Bibliography}
+\begin{thebibliography}{1}
+\bibitem{bib:arledge}Arledge, Elliot, \uline{CUDA For Deep Learning}, Manning Early Access Program (MEAP) Manning Publications, Shelter Island, NY, 2026
+\bibitem{bib:lester}Lester, Bruce P., \uline{The Art of Parallel Programming}, 1stWorld Publishing, Fairfield, Iowa 52556, ISBN 1595408398,  2013.
+\bibitem{bib:robey}Robey, Robert and Zamora, Yuliana, \uline{Parallel and High Performance Computing}, Manning Publications, Shelter Island, NY, 2021
+\end{thebibliography}
+
+
+
+
+
+\end{document}

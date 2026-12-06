@@ -1,0 +1,408 @@
+
+\section{1D Convolution}\label{sec:1dconv}
+
+For a one-dimensional array, also called a time-series, convolution is a mathematical operation described by the formula:\\
+$(x * w)_t = \sum_{k=-n+1}^0 x_{t+k}\cdot w_{k+n-1}$\\
+where:\\
+$x$ is a 1D time series of values\\
+$w$ is a weight vector of length $n$\\
+
+This formula is read as ``the convolution of $x$ and $w$ at point $t$ is the dot product of the $n$ element vector $w$ and $x_{t-n+1}$ through $x_t$''.  Depending on the values of $w$, called the ``filter'', convolution can perform averaging, smoothing, feature extraction, and trend detection.  If the $n$ values of the vector $w$ are each $1/n$, convolution computes a running average of the immediate history of $x_t$.  To compute the full convolution, $w$ acts a sliding window moving over the length of $x$, computing the convolution at each point of $x$.  The filter $w$ is also called the kernel of the convolution in machine learning literature, but we'll use filter to avoid confusion with the CUDA kernel.
+\newline
+
+A common approach to writing CUDA code is to create a sequential version of the code first.  This gives an idea of what needs to be done to parallelize the code, and provides a test case to verify correctness of the code.  Figure \ref{fig:1dseqconvo} shows a sequential 1D convolution.
+
+\begin{figure}[H]
+%\begin{mdframed}[roundcorner=20pt]
+\begin{lstlisting}[numbers=left,
+    backgroundcolor=\color{codebackground}]
+float dotprod(float *v1, float *v2, int siz)
+{
+  float dp = 0.0;
+  int fx;
+  for (fx = 0; fx < siz; fx += 1)
+  {
+    dp += *(v1 + fx) * *(v2 + fx);
+  }
+  return dp;
+}
+void convo_1d_seq(float *imat, float *omat, int isiz,
+                  float *filt, int fsiz) 
+{
+  int ix, lim;
+  lim = isiz - fsiz + 1;
+  for (ix = 0; ix < lim; ix += 1)
+  {
+    *(omat + ix) = dotprod(imat + ix, filt, fsiz);;
+  }
+}
+\end{lstlisting}
+%\end{mdframed}
+%\begin{center}
+%CUDA Vector Add\label{eg:vecadd}
+%\end{center}
+\caption{Code for Sequential 1D Convolution}
+\label{fig:1dseqconvo}
+\end{figure}
+
+Figure \ref{fig:1dseqio} shows a 30 element time series, and the convolution result from the sequential code using the filter $(0.2,0.2,0.2,0.2,0.2)$.  The statistical measures provide evidence for the expected smoothing performed by the convolution.
+ 
+ \begin{figure}[H]
+\begin{mdframed}[roundcorner=20pt]
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+input time series
+ -7.10834 -14.23648 -21.59546 -4.49872 -8.97607 -13.16796 -0.84066
+ -1.77468  -2.63359  -0.70229 -1.93130 -2.63359  -0.80348 -1.32132
+ -2.10687  -1.42125  -3.23951 -4.21375 -1.51920  -2.06071 -3.68703
+ -0.17557  -0.52672  -0.52672  0.35115  0.52672   0.87786   1.7557
+  2.63360   1.93130
+input mean -3.12083  variance 26.543   stdev   5.1520
+output convolution
+ -11.28301 -12.49494 -9.81577 -5.85162 -5.47859 -3.82384 -1.57650
+  -1.93509  -1.74085 -1.47840 -1.75931 -1.65730 -1.77849 -2.46054
+  -2.50012  -2.49089 -2.94404 -2.33125 -1.59385 -1.39535 -0.91298
+  -0.07023   0.14046  0.59695  1.22900  1.54500
+output mean -2.84083 variance 11.980   stdev   3.4613
+\end{lstlisting}
+\end{mdframed}
+\caption{Sequential 1D Convolution Input and Output}
+\label{fig:1dseqio}
+\end{figure}
+
+Note line 5 of Figure \ref{fig:1dseqconvo} which limits the filter from going beyond the input.  The convolution output length is therefore the input length minus the filter length plus 1.  In convolution design, this approach is called ``Valid'', limiting the convolution filter to valid input and reducing the length of the convolution output.  Other possibilities are ``Same'' where zeros are added to the ends of the time series so the convolution output is the same length as the time series, and ``Full'' where the filter begins and ends with a single point of overlap and the convolution output is longer than the time series.
+\newline
+
+To convert the sequential code to a CUDA kernel, consider that the kernel does every loop pass in parallel, so eliminate the outer loop. To avoid the overhead of function calls, code the dot product directly in the kernel.  Code a generic array offset calculation.  The final touch is a check to avoid going beyond the input array.  The number of threads started is a multiple of the number of blocks, but data size may be smaller.
+\newline
+
+Figure \ref{fig:1dconvoker} shows the CUDA kernel and its invocation.
+
+\begin{figure}[H]
+\begin{lstlisting}[numbers=left,
+    backgroundcolor=\color{codebackground}]
+#define BlocksPerGrid 64
+#define ThreadsPerBlock 32
+#define GridColumns 64
+#define BlockColumns 32
+ARCHITECTURE GPU(BlocksPerGrid, GridColumns,\\
+                 ThreadsPerBlock, BlockColumns);
+__global__ void conv1d(float *imat, float *omat, int isiz,
+                       float *filt, int fsiz)
+{
+  float sum;
+  float *fp;
+  int fx, ix, lim
+  ix = blockDim.x * (blockIdx.x * blockDim.y + threadIdx.y)
+       + threadIdx.x;
+  lim = isiz - fsiz + 1;
+  if (ix < lim)
+  {
+    sum = 0.0;
+    fp = imat + ix;
+    for (fx = 0; fx < fsiz; fx += 1)
+    {
+      sum += *(fp + fx) * *(filt + fx);
+    }
+    *(omat + ix) = sum;
+  }
+}
+  .
+  .
+  .
+conv1d<<<1, 32>>>(imat, omat, isiz, filter, fisiz);
+\end{lstlisting}
+\caption{1D Convolution CUDA Kernel}
+\label{fig:1dconvoker}
+\end{figure}
+\begin{mdframed}[roundcorner=20pt,frametitle=1D Convolution Kernel Notes]
+\begin{description}
+\item[Lines 13-14]{blockDim.x factored for efficiency}
+\item[Line 16]{Skips threads beyond the size of the input}
+\item[Line 19]{Offset computed once instead of each time through the dot product loop}
+\item[Lines 30]{See ARCHITECTURE at Line 1}
+\end{description}
+\end{mdframed}
+
+\section{2D Maxpool}\label{sec:maxpool}
+
+Max pooling is a dimensional reduction, feature concentration operation, used in convolutional neural networks.  Like 1D convolution, maxpool moves a window across an array.  In maxpool'ing, the maximum element within the window is selected and written to the output array.  The window then moves from left to right to the next position.  The amount of movement is called the \textit{stride} and is usually the size of the window.  If the maxpool window is $2\times 2$ and the stride is equal to the window size, the operation reduces the dimension of the input array by a factor of two.  Because the maximum element is selected within the window, that signal is emphasized in the result, and concentrated because of the dimension reduction.
+\newline
+
+$z_{i/s,j/s} = \max(x_{ij}, x_{i+1,j},x_{i,j+1},x_{i+1,j+1})$\\
+\newline
+where\\
+\indent $z$ is the output array\\
+\indent $s$ is the stride\\
+
+To get the algorithm correct, code the sequential version first.  See the notes for comments on the sequential version code.
+
+\begin{lstlisting}[numbers=left,
+    backgroundcolor=\color{codebackground}]
+void maxpool2d_seq(const float *imat, float *omat,
+                   int ih, int iw, int pdim)
+{
+  float minimum = -1.0E20;
+  float val, max;
+  int oh, ow;    /* output height and width */
+  int orx, ocx;  /* output row and column indices */
+  int irx, icx;  /* input row and column indices */
+  int prx, pcx;  /* pool row and column indices */
+  oh = ih / pdim;
+  ow = iw / pdim;
+  for (orx = 0; orx < oh; orx += 1)
+  {
+    for (ocx = 0; ocx < ow; ocx += 1)
+    {
+      max = minimum;
+      for (prx = 0; prx < pdim; prx += 1)
+      {
+        for (pcx = 0; pcx < pdim; pcx += 1)
+        {
+          val = *(imat + iw * ((orx * pdim) + prx) +
+                               (ocx * pdim) + pcx);
+          if (val > max)
+            max = val;
+        }
+      }
+      *(omat + ow * orx + ocx) = max;
+    }
+  }
+}
+\end{lstlisting}
+
+\begin{mdframed}[roundcorner=20pt,frametitle=Notes On Sequential Maxpool]
+\begin{description}[noitemsep]
+\item[Lines 10-11]{Since the next pool position does not overlap the previous position, the output width and height can be computed by dividing the input width and height by the pool dimension.}
+\item[Line12, line 14]{The two outer loops iterate over the output array's rows and columns, using indices \keyw{orx} and \keyw{ocx}}
+\item[Line 17, line 19]{The pool row and column subscripts are \keyw{prx} and \keyw{pcx}}
+\item[Line 21-22]{In this program, the stride is the pool's dimension, horizontally and vertically, so \keyw{orx} and \keyw{ocx} are multiplied by the pool dimension to get the input row and column subscripts of the input array element that corresponds to the maxpool's upper left window element.}
+\item[Line 27]{The maximum from each maxpool window is assigned to the output row index times the output row width plus the output column index.}
+\end{description}
+\end{mdframed}
+
+
+Test case input data for the sequential maxpool and the CUDA maxpool kernel, and test output from the sequential program.\\
+
+\noindent \textbf{Initial test data}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+  0.0   0.0   0.0   0.0   0.0   0.0   0.0  0.0
+  0.0   1.0   2.0   3.0   4.0   5.0   6.0  0.0
+  0.0   7.0   8.0   9.0  10.0  11.0  12.0  0.0
+  0.0  13.0  14.0  15.0  16.0  17.0  18.0  0.0
+  0.0  19.0  20.0  21.0  22.0  23.0  24.0  0.0
+  0.0  25.0  26.0  27.0  28.0  29.0  30.0  0.0
+  0.0  31.0  32.0  33.0  34.0  35.0  36.0  0.0
+  0.0   0.0   0.0   0.0   0.0   0.0   0.0  0.0
+\end{lstlisting}
+\vspace{\baselineskip}
+\textbf{Sequential maxpool output}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+    1.0    3.0    5.0    6.0
+   13.0   15.0   17.0   18.0
+   25.0   27.0   29.0   30.0
+   31.0   33.0   35.0   36.0
+\end{lstlisting}
+
+The sequential maxpool provides some opportunities for improvement which can be carried into the parallel CUDA version.
+
+\begin{mdframed}[roundcorner=20pt,frametitle=Optimization Possibilities]
+\begin{enumerate}
+\item{Avoid doing the same computation more than once.}
+\item{Move equations that do not depend upon loop indices outside loops.}
+\item{Reduce the strength of operations inside a loop with iteration.  For example, multiplying a loop index by a constant inside a loop can be replaced by incrementing by the constant each time through the loop,  \keyw(i * x)} is the same as \keyw{0,x,x+x,x+x+x,\dots}.
+\end{enumerate}
+\end{mdframed}
+
+For the CUDA parallel version of maxpool, the two outer loops can be removed and replaced by the local indices.  Because each thread is independent, the optimizations in the sequential version which apply to the outer loops do not improve the CUDA performance. See \cite{bib:arledge} for advanced CUDA optimization.
+\newline
+
+Each CUDA thread will perform one maxpool operation.  The local thread and block indices will therefore index the output array. The input indices should be the input array elements that successively coincide with the upper left corner element of the maxpool filter window. In general, this is  the product of the stride and the output arrray indices.  In the maxpool example, the filter window covers the input array without overlap, so the indices for the input are computed by multiplying by the window dimensions.
+\newline
+
+\begin{lstlisting}[numbers=left,
+    backgroundcolor=\color{codebackground}]
+__global__ void maxpool(const float *imat, float *omat,
+                     int oh, int ow, int pdim)
+{
+  /* written to be run on the threads of a single block */
+  /* if more blocks are used, modify the index computations */
+  float val, max, *ip;
+  div_t ox;
+  int iw;    /* input array width */
+  int orx, ocx;  /* output row and column indices */
+  int prx, pcx;  /* pool row and column indices */
+  int off, wrt, wct;
+  off = threadIdx.y * blockDim.x + threadIdx.x;
+  if (off < ow * oh)
+  {
+    ox = div(off, ow); /* convert to output row and column */
+    ocx = ox.rem;  /* output column */
+    orx = ox.quot;  /* output row */
+    wrt = orx * pdim;
+    wct = ocx * pdim;
+    iw = ow * pdim;
+    max = -1.0E20;
+    for (prx = 0; prx < pdim; prx += 1)
+    {
+      ip = imat + iw * (wrt + prx);
+      for (pcx = 0; pcx < pdim; pcx += 1)
+      {
+        val = *(ip + wct + pcx);
+        if (val > max)
+          max = val;
+      }
+    }
+    *(omat + ow * orx + ocx) = max;
+  }
+}
+\end{lstlisting}
+
+\begin{mdframed}[frametitle=Notes on the Maxpool Kernel,roundcorner=20pt]
+\begin{description}[noitemsep]
+\item[Line 4]{Uses only thread indices within a single block.}
+\item[Line 12]{\keyw{off} is a thread offset within a block.}
+\item[Line 13]{Don’t use thread indices beyond the output array size.}
+\item[Line 15-17]{Divide by the output width to get output row and column indices.}
+\item[Line 18-20]{Optimizations.}
+\item[Line 22, line 25]{Loop through the maxpool 2D filter.}
+\item[Line 24]{Optimization.}
+\item[Line 27-29]{Find the maximum in the filter window.}
+\item[Line 32]{Assign the maximum to the output array according the the thread indices.}
+\end{description}
+\end{mdframed}
+
+\section{ General Matrix Multiplication}\label{sec:gmm}
+Matrix multiplication occurs often in machine learning algorithms, and as the size of the matrices grows, speed is essential. Basic matrix multiplication of two conformable matrices, $A[N][Z]*B[Z][M]$, is straightforward. To be conformable, the left operand, $A$, must have the same number of columns, $Z$, as the right operand, $B$, has rows.  Then the result matrix, $C$, will have dimensions $C[N][M]$.  Each element, $C_{ij}$, is the dot product of the row vector $A_{i,j=0\dots Z}$ and the column vector $B_{i=0\dots Z,j}$.   Expressed as a code template, this is:
+\vspace{\baselineskip}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+  float A[N][Z], B[Z[M], C[N][M];
+  int i, j;
+  for (i = 0; i < M; i += 1)
+    for (j = 0; j < N; j += 1)
+      C[i][j] = dotProduct(&A[i][0], &B[0][j], Z);
+\end{lstlisting}
+\vspace{\baselineskip}
+The dot product function must be slightly different than the one in \ref{sec:1dconv} because the columns of $B$ are not adjacent in memory.  Each column element is $Z$ elements beyond the previous one. This template becomes a sequential test program for a CUDA parallel version by converting the subscripting to address arithmetic and generalizing the dimensions.  The result is the function \keyw{mm2()}.
+\vspace{\baselineskip}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+void mm2(float *A, float *B, float *C, int n, int z, int m)
+{
+  int i, j;
+  for (i = 0; i < n; i += 1)
+    for (j = 0; j < m; j += 1)
+      *(C + m * i + j) = dotProduct(A + z * i, B + j, z);
+}
+\end{lstlisting}
+\vspace{\baselineskip}
+The program can be further optimized by eliminating the dot product function call, and by computing array offsets only when the loop index on which they depend changes.  These array address optimizations can be made because of the explicit array address computation, and would be hard for a compiler to perform because they take place away from their usage. These improvements are in function \keyw{mm3()}.
+\vspace{\baselineskip}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+void mm3(float *A, float *B, float *C, int n, int z, int m)
+{
+  float dp, *Ap, *Bp, *Cp;
+  int i, j, k, zk;
+  for (i = 0; i < n; i += 1)
+  {
+    Cp = C + m * i;
+    Ap = A + z * i;
+    for (j = 0; j < m; j += 1)
+    {
+      Bp = B + j;
+      dp = 0.0;
+      for (zk = k = 0; k < z; k += 1, zk += z)
+      {
+        dp += *(Ap + k) * *(Bp + zk);
+      }
+      *(Cp + j) = dp;
+    }
+  }
+}
+\end{lstlisting}
+\vspace{\baselineskip}
+A Hermitian matrix is a good test case because it is a self-adjoint matrix, an $n\times n$ matrix whose square equals the identity matrix: $H * H = I$. The identity matrix values are all zero except for all ones on the diagonal.  Here is an $8\times 8$ Hermitian matrix.
+\vspace{\baselineskip}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+#define NR 8
+#define NC 8
+float h_A[NR][NC] = {
+{.354,  .354,  .354,  .354,  .354,  .354,  .354,  .354},
+{.354, -.354,  .354, -.354,  .354, -.354,  .354, -.354},
+{.354,  .354, -.354, -.354,  .354,  .354, -.354, -.354},
+{.354, -.354, -.354,  .354,  .354, -.354, -.354,  .354},
+{.354,  .354,  .354,  .354, -.354, -.354, -.354, -.354},
+{.354, -.354,  .354, -.354, -.354,  .354, -.354,  .354},
+{.354,  .354, -.354, -.354, -.354, -.354,  .354,  .354},
+{.354, -.354, -.354,  .354, -.354,  .354,  .354, -.354}};
+\end{lstlisting}
+\vspace{\baselineskip}
+The square of the above Hermitian matrix is the $8\times 8$ identity matrix.
+\vspace{\baselineskip}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+   1.0  0.00  0.00  0.00  0.00  0.00  0.00  0.00
+  0.00   1.0  0.00  0.00  0.00  0.00  0.00  0.00
+  0.00  0.00   1.0  0.00  0.00  0.00  0.00  0.00
+  0.00  0.00  0.00   1.0  0.00  0.00  0.00  0.00
+  0.00  0.00  0.00  0.00   1.0  0.00  0.00  0.00
+  0.00  0.00  0.00  0.00  0.00   1.0  0.00  0.00
+  0.00  0.00  0.00  0.00  0.00  0.00   1.0  0.00
+  0.00  0.00  0.00  0.00  0.00  0.00  0.00   1.0
+\end{lstlisting}
+\vspace{\baselineskip}
+Once the sequential matrix multiplication is working with address arithmetic code, the CUDA parallelization can be coded.  Consider that in general matrix multiplication, each of the three matrices is in a different location in memory, and each matrix is of a possibly different size.  The number of threads needed for the parallel computation is the number of elements of the output matrix, which is the product of the number of rows of the left matrix operand and the number of columns of the right matrix operand.  Because the matrix operands are conformable, the left operand column dimension is the same as the right operand row dimension, and this shared dimension is the number of elements needed for each thread to compute its dot product.
+\newline
+
+Since a block is a two-dimensional lattice of threads, an $8\times 8$ block of 64 threads will directly map to the matrix calculation, so \keyw{threadIdx.y} will be the row subscript and \keyw{threadIdx.x} will be the column subscript.  The CUDA kernel for this configuration is:
+
+\vspace{\baselineskip}
+\noindent Architecture Statement:
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+ARCHITECTURE(8, 8, 64, 8);n
+\end{lstlisting}
+\vspace{\baselineskip}
+CUDA Kernel
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+__global__ void gmm3_kernel(float *A, float *B, float *C,
+                            int n, int z, int m)
+{
+  float dp, *Ap, *Bp, *Cp;
+  int i, j, k, zk;
+  i = threadIdx.y;
+  j = threadIdx.x;
+  if (i < n && j < m)
+  {
+    Cp = C + m * i;
+    Ap = A + z * i;
+    Bp = B + j;
+    dp = 0.0;
+    for (zk = k = 0; k < z; k += 1, zk += z)
+    {
+      dp += *(Ap + k) * *(Bp + zk);
+    }
+    *(Cp + j) = dp;
+  }
+}
+\end{lstlisting}
+\vspace{\baselineskip}
+Kernel Invocation
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+gmm_kernel<<<1, 64>>>(d_A, d_B, d_C, NR, NC, NK); 
+\end{lstlisting}
+\vspace{\baselineskip}
+To make the kernel more general so that the blocks per grid and threads per blocks are irrelevant, use the general expression given in \ref{sec:cudasoft}.  The four-dimensional expression converts any configuration to a one-dimensional index.  That index can then be converted to the two-dimensional row and column indices needed for the matrix multiplication.  Use the output matrix dimensions for the two-dimensional calculation.  This can be done with the code:
+\vspace{\baselineskip}
+\begin{lstlisting}[backgroundcolor=\color{codebackground}]
+  /* div_t type stores a division's quotient and remainder */
+  div_t twod;
+  /* convert the 4D GPU indices to a 1D offset */
+  off = threadIdx.x + 
+        blockDim.x * (threadIdx.y +
+          blockDim.y * ( blockIdx.x +
+            gridDim.x * blockIdx.y));
+  /* divide the offset by the output matrix column size */
+  /* div() is defined in stdlib.h */
+  twod = div(off, m);
+  /* the 2D row is the quotient */
+  i = twod.quot;
+  /* the 2D column is the remainder */
+  j = twod.rem;
+\end{lstlisting}
