@@ -102,7 +102,7 @@ for ix, fil in enumerate(cmdf):
         if exes[PV] is not None:
             run_pgm(exes[PV], cmd_str, outpv)
     except Exception as ex:
-        print(str(ex))
+        print(fil[:-1], str(ex))
 
 if not opt["-x"]:
     if os.name == "nt":
@@ -119,8 +119,8 @@ if not opt["-x"]:
         # Mac/Linux diff outputs 0 bytes for a match
         stat_st = os.stat(rdiff)
         if stat_st.st_size == 0:
-            print("no differences")
+            print("\033[32mno differences\033[0m")
         else:
-            print("there are differences")
+            print("\033[31mthere are differences\033[0m")
 
 print('interactive regression complete')

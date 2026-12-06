@@ -27,3 +27,28 @@ ParallelIntegration.c
 locking2.c
 Pipeline.c
 RankSortParaStat.c
+escape_test.c
+escape_test2.c
+i8-2.c
+int_test2.c
+rand_gen.c
+# cuda files
+cuda_2d_convo.c
+cuda_2d_maxpool.c
+cuda_arch.c
+cuda_gmm.c
+cuda_malloc.c
+cuda_softmax.c
+cuda_t1.c
+cuda_transpose.c
+cuda_vecadd.c
+# ncfb files
+tx.c
+tx2.c
+tx3.c
+tx4.c
+tx5.c
+tx6.c
+tx7.c
+tx8.c
+tx9.c

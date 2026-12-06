@@ -28,3 +28,5 @@ stream2a.c
 ParallelIntegration.c
 locking2.c
 Pipeline.c
+cuda_t1.c
+cuda_transpose.c

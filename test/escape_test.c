@@ -1,10 +1,14 @@
 void test_strings() {
-    "Standard string with newline \n";
-    "String with octal newline \012";
-    "String with tab \t and null \0";
+    char *cp;
+    cp = "Standard string with newline \n";
+    cout << cp << endl;
+    cp = "String with octal newline \012";
+    cout << cp << endl;
+    cp = "String with tab \t and null \0";
+    cout << cp << endl;
 }
 
-void main() {
+int main() {
     char c;
 
     c = '\n';

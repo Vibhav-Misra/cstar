@@ -104,7 +104,7 @@ for fil in rgrf_files:
         if exes[PV] is not None:
             run_pgm(exes[PV], cmds, outpv)
     except Exception as ex:
-        print(str(ex))
+        print(fil[:-1], str(ex))
 
 print("regression phase 2")
 rd = open(rgrdf, "r")
@@ -118,7 +118,7 @@ for fil in rgrf_files:
         if exes[PV] is not None:
             run_pgm(exes[PV], cmds, outpv)
     except Exception as ex:
-        print(str(ex))
+        print(fil[:-1], str(ex))
 
 print("regression phase 3")
 rd = open(rgrmf, "r")
@@ -132,7 +132,7 @@ for fil in rgrf_files:
         if exes[PV] is not None:
             run_pgm(exes[PV], cmds, outpv)
     except Exception as ex:
-        print(str(ex))
+        print(fil[:-1], str(ex))
 
 if not opt["-x"]:
     if os.name == "nt":
@@ -149,8 +149,8 @@ if not opt["-x"]:
         # Mac/Linux diff outputs 0 bytes for a match
         stat_st = os.stat(rdiff)
         if stat_st.st_size == 0:
-            print("no differences")
+            print("\033[32mno differences\033[0m")
         else:
-            print("there are differences")
+            print("\033[31mthere are differences\033[0m")
 
 print("regression complete")
